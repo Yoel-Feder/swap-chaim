@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from "react";
 import { SmallButton } from "@/components/ui";
 import type { List } from "@/lib/board-model";
-import { parseCommand, type Command } from "@/lib/voice-commands";
+import { formatDay } from "@/lib/dates";
+import { parseCommands, type Command } from "@/lib/voice-commands";
+import { useToday } from "./use-browser";
 
 // TypeScript doesn't know the browser's speech recognition yet.
 type Heard = { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> };
@@ -32,10 +34,14 @@ const SHOW_MS = 6000;
 
 type Props = { lists: List[]; onCommand: (command: Command) => void };
 
+const dayName = (day: string) => formatDay(day, { weekday: "short", month: "short", day: "numeric" });
+
 function describe(command: Command) {
   switch (command.type) {
     case "addCard":
-      return `Added “${command.title}” to ${command.list.title}.`;
+      return `Added “${command.title}” to ${command.list.title}${command.dueDate ? `, due ${dayName(command.dueDate)}` : ""}.`;
+    case "setDate":
+      return `“${command.title}” is due ${dayName(command.dueDate)}.`;
     case "addList":
       return `Added list “${command.title}”.`;
     case "moveCard":
@@ -47,13 +53,14 @@ function describe(command: Command) {
 
 /** Listens for one command each time it's pressed. */
 export function VoiceControl({ lists, onCommand }: Props) {
+  const today = useToday() ?? "";
   const [listening, setListening] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const recognition = useRef<Recognition | null>(null);
   // Cards can change while someone is speaking.
-  const latest = useRef({ lists, onCommand });
+  const latest = useRef({ lists, onCommand, today });
   useEffect(() => {
-    latest.current = { lists, onCommand };
+    latest.current = { lists, onCommand, today };
   });
 
   useEffect(() => () => recognition.current?.abort(), []);
@@ -64,13 +71,13 @@ export function VoiceControl({ lists, onCommand }: Props) {
   }, [listening, message]);
 
   function run(alternatives: string[]) {
-    const { lists, onCommand } = latest.current;
-    const results = alternatives.map((said) => parseCommand(said, lists));
+    const { lists, onCommand, today } = latest.current;
+    const results = alternatives.map((said) => parseCommands(said, lists, today));
     // The browser's second guess is sometimes the one that makes sense.
-    const command = results.find((result) => typeof result !== "string");
-    if (!command || typeof command === "string") return setMessage(String(results[0]));
-    onCommand(command);
-    setMessage(describe(command));
+    const commands = results.find((result) => typeof result !== "string");
+    if (!commands || typeof commands === "string") return setMessage(String(results[0]));
+    commands.forEach(onCommand);
+    setMessage(commands.map(describe).join(" "));
   }
 
   function start() {
@@ -109,7 +116,7 @@ export function VoiceControl({ lists, onCommand }: Props) {
     <>
       <SmallButton
         look={listening ? "danger" : "quiet"}
-        className="h-9 px-3"
+        className={`h-9 px-2 sm:px-3 ${listening ? "listening" : ""}`}
         aria-pressed={listening}
         onClick={listening ? stop : start}
       >
@@ -122,8 +129,8 @@ export function VoiceControl({ lists, onCommand }: Props) {
       </SmallButton>
       <div role="status">
         {(listening || message) && (
-          <p className="fixed inset-x-4 bottom-4 z-10 mx-auto w-fit max-w-lg rounded-[3px] border border-ink bg-paper px-4 py-3 text-sm text-ink">
-            {message ?? `Listening… Try “add milk to ${lists[0]?.title ?? "To do"}”.`}
+          <p className="fixed inset-x-4 bottom-4 z-20 mx-auto w-fit max-w-lg rounded-[3px] border border-ink bg-paper px-4 py-3 text-sm text-ink">
+            {message ?? `Listening… Try “add milk to ${lists[0]?.title ?? "To do"} tomorrow”.`}
           </p>
         )}
       </div>

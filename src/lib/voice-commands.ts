@@ -1,11 +1,13 @@
 import type { List } from "@/lib/board-model";
+import { splitDate } from "@/lib/spoken-dates";
 
 // Turns what someone said into something to do on the board.
 
 export type Command =
-  | { type: "addCard"; title: string; list: List }
+  | { type: "addCard"; title: string; list: List; dueDate?: string }
   | { type: "addList"; title: string }
   | { type: "moveCard"; id: string; title: string; list: List }
+  | { type: "setDate"; id: string; title: string; dueDate: string }
   | { type: "openCard"; id: string; title: string };
 
 const LINKS = new Set(["to", "into", "in", "on", "onto", "under"]);
@@ -56,9 +58,52 @@ function findCard(lists: List[], said: string) {
   return found.length === 1 ? found[0] : null;
 }
 
+/** Several commands can be said at once, with "then" between them. */
+export function parseCommands(said: string, lists: List[], today: string): Command[] | string {
+  const commands: Command[] = [];
+  for (const part of said.split(/,? (?:and )?then /i)) {
+    const command = parseCommand(part, lists, today);
+    // All or nothing, so half a sentence is never carried out.
+    if (typeof command === "string") return command;
+    commands.push(command);
+  }
+  return commands;
+}
+
+/** A day can come before or after the list: "milk on Friday to To do", "milk to To do on Friday". */
+function parseNewCard(rest: string, lists: List[], today: string): Command | string {
+  let dueDate: string | undefined;
+  let found = splitList(lists, rest);
+  let title = found?.rest ?? rest;
+  const dated = splitDate(title, today) ?? (found ? null : splitDate(rest, today));
+  if (dated?.rest) {
+    dueDate = dated.day;
+    title = dated.rest;
+    if (!found) {
+      found = splitList(lists, title);
+      title = found?.rest ?? title;
+    }
+  }
+  if (!found) {
+    const named = / to (.+)$/i.exec(title);
+    if (named) return `There's no list called “${named[1]}”.`;
+    if (!lists.length) return "Add a list first.";
+  }
+  return { type: "addCard", title: capitalize(title), list: found?.list ?? lists[0], ...(dueDate && { dueDate }) };
+}
+
 /** Returns a message if it isn't clear what to do. */
-export function parseCommand(said: string, lists: List[]): Command | string {
+export function parseCommand(said: string, lists: List[], today: string): Command | string {
   const text = said.trim().replace(/[.!?]+$/, "").replace(/\s+/g, " ").replace(/^please /i, "");
+  // "Milk is due on Friday", or "set milk to Friday".
+  const dated = splitDate(text, today);
+  const about = dated && /^(?:(?:set|make|schedule) (.+?)(?: to| to be| for| as)?|(.+?) is)(?: due)?$/i.exec(dated.rest);
+  if (dated && about) {
+    const name = about[1] ?? about[2];
+    const card = findCard(lists, name);
+    if (!card) return `I couldn't tell which card “${name}” is.`;
+    return { type: "setDate", id: card.id, title: card.title, dueDate: dated.day };
+  }
   const [, verb = "", rest = ""] = /^(\S+) (.+)$/.exec(text) ?? [];
   switch (verb.toLowerCase()) {
     case "add":
@@ -66,12 +111,7 @@ export function parseCommand(said: string, lists: List[]): Command | string {
     case "put": {
       const newList = /^(?:a |new |a new )?list (?:called |named )?(.+)$/i.exec(rest);
       if (newList) return { type: "addList", title: capitalize(newList[1]) };
-      const found = splitList(lists, rest);
-      if (found) return { type: "addCard", title: capitalize(found.rest), list: found.list };
-      const named = / to (.+)$/i.exec(rest);
-      if (named) return `There's no list called “${named[1]}”.`;
-      if (!lists.length) return "Add a list first.";
-      return { type: "addCard", title: capitalize(rest), list: lists[0] };
+      return parseNewCard(rest, lists, today);
     }
     case "move": {
       const found = splitList(lists, rest);
@@ -88,7 +128,7 @@ export function parseCommand(said: string, lists: List[]): Command | string {
         : `I couldn't tell which card “${rest}” is.`;
     }
     default:
-      return `I don't know how to “${text}”. Start with add, move or open.`;
+      return `I don't know how to “${text}”. Start with add, move, set or open.`;
   }
 }
 

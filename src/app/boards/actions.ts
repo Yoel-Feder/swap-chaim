@@ -105,6 +105,16 @@ export async function sendMessage(boardId: string, text: string) {
   }
 }
 
+/** Returns a message if it wasn't saved. */
+export async function reactToMessage(boardId: string, messageId: string, emoji: string, on: boolean) {
+  try {
+    await chat.react(boardId, messageId, emoji, on);
+    return null;
+  } catch (error) {
+    return describe(error);
+  }
+}
+
 export async function readChat(boardId: string, messageId: string) {
   await chat.readChat(boardId, messageId);
 }

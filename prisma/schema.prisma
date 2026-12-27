@@ -29,6 +29,7 @@ model User {
   notified      Notification[] @relation("actor")
   chatMessages  ChatMessage[]
   chatReads     ChatRead[]
+  reactions     ChatReaction[]
 
   @@map("user")
 }
@@ -221,11 +222,27 @@ model ChatMessage {
   authorId      String
   author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
   notifications Notification[]
+  reactions     ChatReaction[]
   createdAt     DateTime       @default(now())
 
   @@index([boardId, createdAt])
   @@index([authorId])
   @@map("chat_message")
+}
+
+model ChatReaction {
+  id        String      @id @default(cuid())
+  // One of REACTIONS in src/lib/chat-model.ts
+  emoji     String
+  messageId String
+  message   ChatMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime    @default(now())
+
+  @@unique([messageId, userId, emoji])
+  @@index([userId])
+  @@map("chat_reaction")
 }
 
 // How far someone has read a board's chat.

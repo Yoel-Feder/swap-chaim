@@ -347,6 +347,7 @@ async function applyToDatabase(
         id: id(change.id),
         title: text(change.title, MAX_CARD_TITLE),
         listId: list.id,
+        ...(change.dueDate ? { dueDate: dueDate(change.dueDate) ?? undefined } : {}),
       };
       await tx.card.create({ data: { ...data, position: (last._max.position ?? -1) + 1 } });
       return { type: "addCard", ...data };

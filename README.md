@@ -8,9 +8,12 @@ So far:
 - Make boards with lists and cards, and drag them into order. Boards are private
   until their owner shares them.
 - See cards on a calendar by due date, and drag one to another day to change it.
+  Repeating cards show on the days they come back.
 - Make a card repeat every day, week or month. It comes back to its list by itself.
-- Say what to do, such as “add milk to To do”, “move milk to Done” or “open milk”.
-- Chat with the others on a board, see who is typing, and mention someone with @name.
+- Say what to do, such as “add milk to To do tomorrow”, “milk is due on Friday”, “move milk
+  to Done” or “open milk”. Say “then” between several.
+- Chat with the others on a board, see who is typing, mention someone with @name, and react
+  with an emoji.
 - Assign cards to people on the board, and comment on cards.
 - See other people's changes as they happen, who else is looking at the board, and which
   card they have open.

@@ -33,6 +33,16 @@ export function monthDays(month: string) {
 export const formatDay = (day: string, options: Intl.DateTimeFormatOptions) =>
   at(day).toLocaleDateString("en-US", { timeZone: "UTC", ...options });
 
+/** The days after `day` that a repeating card comes back, up to `end`. */
+export function comingDays(day: string, repeat: Repeat, end: string) {
+  const dayOfMonth = Number(day.slice(8));
+  const days = [];
+  for (let next = nextDue(day, repeat, dayOfMonth); next <= end; next = nextDue(next, repeat, dayOfMonth)) {
+    days.push(next);
+  }
+  return days;
+}
+
 /** When a repeating card is next due. `dayOfMonth` keeps a card for the 31st at the month's end. */
 function nextDue(day: string, repeat: Repeat, dayOfMonth: number) {
   if (repeat === "daily") return addDays(day, 1);

@@ -16,10 +16,10 @@ import {
   type CollisionDetection,
   type KeyboardCoordinateGetter,
 } from "@dnd-kit/core";
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SmallButton } from "@/components/ui";
-import type { Card, List } from "@/lib/board-model";
-import { addMonths, formatDay, monthDays } from "@/lib/dates";
+import { MAX_CARD_TITLE, type Card, type List } from "@/lib/board-model";
+import { addMonths, comingDays, formatDay, monthDays } from "@/lib/dates";
 import { CardMarks } from "./live-marks";
 import { useReducedMotion, useToday } from "./use-browser";
 
@@ -58,14 +58,16 @@ type Props = {
   canEdit: boolean;
   onOpenCard: (id: string) => void;
   onSetDate: (id: string, dueDate: string | null) => void;
+  onAddCard: (title: string, dueDate: string) => void;
   onDragStart: (id: string) => void;
   onDragStop: () => void;
 };
 
 /** The board's cards on the days they're due. Dragging one to another day changes its date. */
-export function Calendar({ lists, canEdit, onOpenCard, onSetDate, onDragStart, onDragStop }: Props) {
+export function Calendar({ lists, canEdit, onOpenCard, onSetDate, onAddCard, onDragStart, onDragStop }: Props) {
   const today = useToday() ?? "2000-01-01";
   const [month, setMonth] = useState(today.slice(0, 7));
+  const [addingOn, setAddingOn] = useState<string | null>(null);
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const reducedMotion = useReducedMotion();
   const sensors = useSensors(
@@ -77,7 +79,24 @@ export function Calendar({ lists, canEdit, onOpenCard, onSetDate, onDragStart, o
     }),
   );
 
+  // A phone shows only part of a month, so start at today.
+  const grid = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const cell = grid.current?.querySelector("[data-today]");
+    cell?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, []);
+
   const cards = lists.flatMap((list) => list.cards.map((card) => ({ card, list: list.title })));
+  const days = monthDays(month);
+  // Where repeating cards will come back, as a look ahead.
+  const coming = Map.groupBy(
+    cards.flatMap(({ card }) =>
+      card.repeat && card.dueDate
+        ? comingDays(card.dueDate, card.repeat, days[days.length - 1]).map((day) => ({ card, day }))
+        : [],
+    ),
+    ({ day }) => day,
+  );
   const byDay = Map.groupBy(cards, ({ card }) => card.dueDate ?? NO_DATE);
   const dragged = cards.find(({ card }) => card.id === draggedId);
   const nameOf = (id: unknown) => `card ${cards.find(({ card }) => card.id === id)?.card.title}`;
@@ -134,19 +153,21 @@ export function Calendar({ lists, canEdit, onOpenCard, onSetDate, onDragStart, o
     >
       {/* Relative, so the hidden labels scroll with it instead of making the page longer. */}
       <div className="relative min-w-[46rem]">
-        <div className="sticky left-0 mb-3 flex w-fit items-center gap-1">
-          <h2 className="mr-3 text-xl font-bold tracking-[-0.03em]" aria-live="polite">
-            {formatDay(`${month}-01`, { month: "long", year: "numeric" })}
-          </h2>
-          <SmallButton look="quiet" className="px-3" aria-label="Previous month" onClick={() => setMonth(addMonths(month, -1))}>
-            ←
-          </SmallButton>
-          <SmallButton look="quiet" className="px-3" aria-label="Next month" onClick={() => setMonth(addMonths(month, 1))}>
-            →
-          </SmallButton>
-          <SmallButton look="quiet" className="px-3" onClick={() => setMonth(today.slice(0, 7))}>
-            Today
-          </SmallButton>
+        <div className="sticky top-0 z-1 bg-paper pb-3">
+          <div className="sticky left-0 flex w-fit items-center gap-1">
+            <h2 className="mr-3 text-xl whitespace-nowrap font-bold tracking-[-0.03em]" aria-live="polite">
+              {formatDay(`${month}-01`, { month: "long", year: "numeric" })}
+            </h2>
+            <SmallButton look="quiet" className="px-3" aria-label="Previous month" onClick={() => setMonth(addMonths(month, -1))}>
+              ←
+            </SmallButton>
+            <SmallButton look="quiet" className="px-3" aria-label="Next month" onClick={() => setMonth(addMonths(month, 1))}>
+              →
+            </SmallButton>
+            <SmallButton look="quiet" className="px-3" onClick={() => setMonth(today.slice(0, 7))}>
+              Today
+            </SmallButton>
+          </div>
         </div>
 
         {(canEdit || byDay.has(NO_DATE)) && (
@@ -158,20 +179,32 @@ export function Calendar({ lists, canEdit, onOpenCard, onSetDate, onDragStart, o
           </Day>
         )}
 
-        <div className="grid grid-cols-7 border-t border-l border-hairline">
-          {monthDays(month).map((day, index) => {
+        <div ref={grid} className="grid grid-cols-7 border-t border-l border-hairline">
+          {days.map((day, index) => {
             const isToday = day === today;
             return (
               <Day
                 key={day}
                 id={day}
-                className={`min-h-28 min-w-0 border-r border-b border-hairline p-1 ${day.startsWith(month) ? "bg-white" : ""}`}
+                isToday={isToday}
+                className={`min-h-28 min-w-0 border-r border-b border-hairline p-1 group ${day.startsWith(month) ? "bg-white" : ""}`}
               >
-                <h3 className="mb-1 flex items-center justify-between px-1 text-xs text-muted">
+                <h3 className="mb-1 flex h-5 items-center gap-1 px-1 text-xs text-muted">
                   <span className="sr-only">{nameOfDay(day)}</span>
-                  <span aria-hidden="true">
+                  <span aria-hidden="true" className="mr-auto">
                     {index < 7 && formatDay(day, { weekday: "short" })}
                   </span>
+                  {canEdit && lists.length > 0 && (
+                    <button
+                      type="button"
+                      aria-label={`Add a card due ${nameOfDay(day)}`}
+                      title={`Add to ${lists[0].title}`}
+                      onClick={() => setAddingOn(day)}
+                      className="grid size-5 place-items-center rounded-[2px] text-sm opacity-0 group-hover:opacity-100 hover:bg-ink/8 hover:text-ink focus-visible:opacity-100 pointer-coarse:opacity-100"
+                    >
+                      +
+                    </button>
+                  )}
                   <span
                     aria-hidden="true"
                     className={`grid h-5 min-w-5 place-items-center rounded-[2px] tabular-nums ${isToday ? "bg-accent font-semibold text-white" : ""}`}
@@ -179,7 +212,30 @@ export function Calendar({ lists, canEdit, onOpenCard, onSetDate, onDragStart, o
                     {Number(day.slice(8))}
                   </span>
                 </h3>
-                <ul className="space-y-1">{items(day)}</ul>
+                <ul className="space-y-1">
+                  {items(day)}
+                  {coming.get(day)?.map(({ card }) => (
+                    <li key={card.id}>
+                      <button
+                        type="button"
+                        title={`${card.title} comes back on this day`}
+                        onClick={() => onOpenCard(card.id)}
+                        className="block w-full truncate rounded-[3px] border border-dashed border-line px-2 py-1 text-left text-xs text-muted hover:border-ink hover:text-ink"
+                      >
+                        <span aria-hidden="true">↻ </span>
+                        {card.title}
+                        <span className="sr-only"> comes back</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                {addingOn === day && canEdit && (
+                  <NewCard
+                    label={`New card in ${lists[0]?.title}, due ${nameOfDay(day)}`}
+                    onAdd={(title) => onAddCard(title, day)}
+                    onClose={() => setAddingOn(null)}
+                  />
+                )}
               </Day>
             );
           })}
@@ -196,12 +252,47 @@ export function Calendar({ lists, canEdit, onOpenCard, onSetDate, onDragStart, o
   );
 }
 
-function Day({ id, className, children }: { id: string; className: string; children: ReactNode }) {
+type NewCardProps = { label: string; onAdd: (title: string) => void; onClose: () => void };
+
+/** Enter adds the card, and so does clicking away. Escape throws it out. */
+function NewCard({ label, onAdd, onClose }: NewCardProps) {
+  const [title, setTitle] = useState("");
+  // Closing the box can also count as leaving it, and must not add the card again.
+  const finished = useRef(false);
+  function finish(keep = true) {
+    if (finished.current) return;
+    finished.current = true;
+    if (keep && title.trim()) onAdd(title.trim());
+    onClose();
+  }
+  return (
+    <input
+      autoFocus
+      aria-label={label}
+      placeholder="What needs doing?"
+      maxLength={MAX_CARD_TITLE}
+      value={title}
+      onChange={(event) => setTitle(event.target.value)}
+      onBlur={() => finish()}
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing) return;
+        if (event.key === "Enter") finish();
+        if (event.key === "Escape") finish(false);
+      }}
+      className="mt-1 h-8 w-full min-w-0 rounded-[3px] border border-line bg-white px-2 text-xs"
+    />
+  );
+}
+
+type DayProps = { id: string; isToday?: boolean; className: string; children: ReactNode };
+
+function Day({ id, isToday, className, children }: DayProps) {
   const { setNodeRef, isOver } = useDroppable({ id });
   return (
     <section
       ref={setNodeRef}
       data-day={id}
+      data-today={isToday || undefined}
       className={`${className} ${isOver ? "outline-2 -outline-offset-2 outline-accent" : ""}`}
     >
       {children}

@@ -28,6 +28,7 @@ import {
   moveCard,
   type Board,
   type Card,
+  type Change,
   type List,
   type Sharing,
 } from "@/lib/board-model";
@@ -37,6 +38,7 @@ import { Bell } from "../../notifications/bell";
 import { BoardSettings } from "./board-settings";
 import { isDeletedByWaiting } from "./board-state";
 import { Calendar } from "./calendar";
+import { celebrate, isFinishedList } from "./celebrate";
 import { CardDetails } from "./card-details";
 import { CardDialog } from "./card-dialog";
 import { ChatPanel } from "./chat-panel";
@@ -117,13 +119,15 @@ export function BoardView({ board: fromServer, sharing, unread, unreadMessages }
     board,
     people: sharing.people,
     openCardId: foundCard ? openCardId : null,
-    onEvent: (event, mark) =>
+    onEvent: (event, mark) => {
+      if (event.type === "change") celebrateIfFinished(event.change);
       glide(main.current, () =>
         flushSync(() => {
           dispatch({ type: "event", event });
           mark();
         }),
-      ),
+      );
+    },
     onLatest: (version) => dispatch({ type: "latest", version }),
   });
   const chat = useChat({
@@ -145,16 +149,38 @@ export function BoardView({ board: fromServer, sharing, unread, unreadMessages }
     setError(`Someone deleted the ${lostDrag} you were moving.`);
   }, [lostDrag, setError]);
 
+  /** Call it before the change shows, to see where the card came from. */
+  function celebrateIfFinished(saved: Change) {
+    if (saved.type !== "moveCard") return;
+    const to = board.lists.find((list) => list.id === saved.listId);
+    const isNew = to && !to.cards.some((card) => card.id === saved.id);
+    if (isNew && isFinishedList(to.title)) celebrate(saved.id);
+  }
+
+  function move(id: string, listId: string, index: number) {
+    const moved: Change = { type: "moveCard", id, listId, index };
+    celebrateIfFinished(moved);
+    change(moved);
+  }
+
   function obey(command: Command) {
     switch (command.type) {
       case "addCard":
-        return change({ type: "addCard", id: newId(), listId: command.list.id, title: command.title });
+        return change({
+          type: "addCard",
+          id: newId(),
+          listId: command.list.id,
+          title: command.title,
+          ...(command.dueDate && { dueDate: command.dueDate }),
+        });
+      case "setDate":
+        return change({ type: "updateCard", id: command.id, dueDate: command.dueDate });
       case "addList":
         return change({ type: "addList", id: newId(), title: command.title });
       case "moveCard": {
         const others = command.list.cards.filter((card) => card.id !== command.id);
         const { id, list } = command;
-        return change({ type: "moveCard", id, listId: list.id, index: others.length });
+        return move(id, list.id, others.length);
       }
       case "openCard":
         return setOpenCardId(command.id);
@@ -196,7 +222,7 @@ export function BoardView({ board: fromServer, sharing, unread, unreadMessages }
     const index = overIndex === -1 ? list.cards.findIndex((card) => card.id === id) : overIndex;
     const before = board.lists.find((l) => l.id === list.id);
     if (before?.cards[index]?.id === id) return;
-    change({ type: "moveCard", id, listId: list.id, index });
+    move(id, list.id, index);
   }
 
   function nameOf(item: Active | Over) {
@@ -259,8 +285,8 @@ export function BoardView({ board: fromServer, sharing, unread, unreadMessages }
             <h1 className="mt-4 line-clamp-2 text-4xl font-bold tracking-[-0.045em] break-words sm:text-6xl sm:leading-[1.05]">
               {board.title}
             </h1>
-            <div className="mt-2 flex min-h-10 flex-wrap items-center gap-x-3 text-sm text-muted sm:mt-3">
-              <div role="group" aria-label="View" className="mr-2 flex gap-1">
+            <div className="mt-2 flex min-h-10 flex-wrap items-center gap-x-1 text-sm text-muted sm:mt-3 sm:gap-x-3">
+              <div role="group" aria-label="View" className="flex gap-1 sm:mr-2">
                 {(["board", "calendar"] as const).map((name) => (
                   <button
                     key={name}
@@ -276,7 +302,7 @@ export function BoardView({ board: fromServer, sharing, unread, unreadMessages }
               {canEdit && <VoiceControl lists={board.lists} onCommand={obey} />}
               <SmallButton
                 look="quiet"
-                className="h-9 px-3"
+                className="h-9 px-2 sm:px-3"
                 aria-expanded={chatOpen}
                 aria-label={chat.unread ? `Chat, ${countLabel(chat.unread)} unread` : "Chat"}
                 onClick={() => setChatOpen(!chatOpen)}
@@ -314,6 +340,9 @@ export function BoardView({ board: fromServer, sharing, unread, unreadMessages }
                   setOpenCardId(id);
                 }}
                 onSetDate={(id, dueDate) => change({ type: "updateCard", id, dueDate })}
+                onAddCard={(title, dueDate) =>
+                  change({ type: "addCard", id: newId(), listId: board.lists[0].id, title, dueDate })
+                }
                 onDragStart={(id) => {
                   setDragging({ id, type: "card" });
                   dispatch({ type: "hold", held: true });
@@ -404,6 +433,7 @@ export function BoardView({ board: fromServer, sharing, unread, unreadMessages }
               typing={live.typing}
               onTyping={live.sendTyping}
               onSend={chat.send}
+              onReact={chat.react}
               onClose={() => setChatOpen(false)}
             />
           )}

@@ -1,6 +1,6 @@
 import "server-only";
 import { id, invalid, requireRole, requireUserId } from "@/lib/boards";
-import { MAX_MESSAGE, splitMentions, type Chat } from "@/lib/chat-model";
+import { MAX_MESSAGE, REACTIONS, splitMentions, type Chat, type Reaction } from "@/lib/chat-model";
 import { db } from "@/lib/db";
 import { publishChat, tellPeople } from "@/lib/live";
 import { addNotifications } from "@/lib/notify";
@@ -30,7 +30,13 @@ export async function getChat(boardId: string): Promise<Chat> {
       where: { boardId: board },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: MAX_SHOWN,
-      include: { author: { select: { name: true } } },
+      include: {
+        author: { select: { name: true } },
+        reactions: {
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          select: { emoji: true, userId: true, user: { select: { name: true } } },
+        },
+      },
     }),
     countUnread(board, userId),
   ]);
@@ -42,8 +48,40 @@ export async function getChat(boardId: string): Promise<Chat> {
       author: message.author.name,
       isYours: message.authorId === userId,
       createdAt: message.createdAt.toISOString(),
+      reactions: groupReactions(message.reactions, userId),
     })),
   };
+}
+
+/** In the order each emoji was first used. */
+function groupReactions(
+  rows: { emoji: string; userId: string; user: { name: string } }[],
+  you: string,
+) {
+  const groups = new Map<string, Reaction>();
+  for (const { emoji, userId, user } of rows) {
+    const group = groups.get(emoji) ?? { emoji, names: [], isYours: false };
+    group.names.push(user.name);
+    if (userId === you) group.isYours = true;
+    groups.set(emoji, group);
+  }
+  return [...groups.values()];
+}
+
+/** Adds your reaction to a message, or takes it back. */
+export async function react(boardId: string, messageId: string, emoji: string, on: boolean) {
+  const userId = await requireUserId();
+  if (!(REACTIONS as readonly unknown[]).includes(emoji)) throw invalid();
+  await db.$transaction(async (tx) => {
+    const board = await requireRole(tx, boardId, userId, "editor");
+    const message = await tx.chatMessage.findFirst({ where: { id: id(messageId), boardId: board } });
+    if (!message) throw invalid();
+    const both = { messageId: message.id, userId, emoji };
+    // Asking twice for the same thing changes nothing.
+    await tx.chatReaction.deleteMany({ where: both });
+    if (on) await tx.chatReaction.create({ data: both });
+  });
+  publishChat(boardId, userId);
 }
 
 /** Saves a message and notifies the people it mentions. */

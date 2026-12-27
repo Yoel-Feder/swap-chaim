@@ -99,6 +99,17 @@ test("everyone on a board gets its changes in order, and other boards don't", as
   assert.deepEqual(elsewhere.events(), []);
 });
 
+test("the chat only says there's something new, and typing reaches everyone else", async () => {
+  const [dana, sam, elsewhere] = [connect("dana"), connect("sam"), connect("eve", { board: OTHER_BOARD })];
+  await Promise.all([dana.hello(), sam.hello(), elsewhere.hello()]);
+  dana.socket.send(JSON.stringify({ type: "typing", extra: "ignored" }));
+  await sam.until((all) => all.find((m) => m.type === "typing" && m.id === "dana"));
+  live.publishChat(BOARD, "dana");
+  await Promise.all([dana, sam].map((c) => c.until((all) => all.find((m) => m.type === "chat"))));
+  assert.ok(!dana.messages.some((m) => m.type === "typing"));
+  assert.ok(!elsewhere.messages.some((m) => m.type === "typing" || m.type === "chat"));
+});
+
 test("people without access or a login are turned away", async () => {
   assert.equal(await connect("eve").closed, 4403);
   assert.equal(await connect("").closed, 4401);

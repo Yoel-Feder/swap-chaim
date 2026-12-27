@@ -93,7 +93,7 @@ export type Change =
   | { type: "moveList"; id: string; index: number }
   // cardCount is how many cards the user could see, so unseen ones aren't deleted.
   | { type: "deleteList"; id: string; cardCount: number }
-  | { type: "addCard"; id: string; listId: string; title: string }
+  | { type: "addCard"; id: string; listId: string; title: string; dueDate?: string }
   // Only the fields that were edited, so two people can change different ones.
   | ({ type: "updateCard"; id: string } & Partial<Omit<CardFields, "id">>)
   // One person at a time, so two people assigning at once don't undo each other.
@@ -170,7 +170,7 @@ export function applyChange(board: Board, change: Change): Board {
         id: change.id,
         title: change.title,
         description: "",
-        dueDate: null,
+        dueDate: change.dueDate ?? null,
         repeat: null,
         assignees: [],
         commentCount: 0,
