@@ -21,7 +21,7 @@ import { useNotices } from "./use-notices";
 import { useTitleCount } from "./use-title-count";
 
 /** The board on screen, where a card can open without going anywhere. */
-type Here = { boardId: string; openCard: (cardId: string) => void };
+type Here = { boardId: string; openCard: (cardId: string) => void; openChat: () => void };
 type Answer = { text: string; boardId?: string };
 
 type Props = {
@@ -65,6 +65,7 @@ export function Bell({ unread: initialUnread, openCardId = null, here, refreshPa
     if (here?.boardId !== notice.board.id) return;
     event.preventDefault();
     if (notice.card) here.openCard(notice.card.id);
+    if (notice.type === "mention") here.openChat();
   }
 
   return (
@@ -285,7 +286,9 @@ function Row({ notice, onFollow, onRead, onAnswer }: RowProps) {
   return (
     <li>
       <Link
-        href={card ? `/boards/${board.id}?card=${card.id}` : `/boards/${board.id}`}
+        href={card
+            ? `/boards/${board.id}?card=${card.id}`
+            : `/boards/${board.id}${type === "mention" ? "?chat=1" : ""}`}
         prefetch={false}
         className={`${shape} ${focus}`}
         onClick={(event) => onFollow(event, notice)}

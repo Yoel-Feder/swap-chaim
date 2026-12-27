@@ -129,6 +129,13 @@ export function createLiveServer({ check, origin, beatMs = BEAT_MS }: Options) {
       if (client && ++client.received > MAX_MESSAGES_PER_BEAT) return socket.terminate();
       const message = parse(String(data));
       if (!message) return socket.terminate();
+      if (message.type === "typing") {
+        if (!client) return;
+        for (const other of rooms.get(boardId)?.clients ?? []) {
+          if (other.userId !== client.userId) send(other, { type: "typing", id: client.userId });
+        }
+        return;
+      }
       openCard = message.cardId;
       if (!client || client.openCard === openCard) return;
       client.openCard = openCard;
@@ -221,6 +228,13 @@ export function createLiveServer({ check, origin, beatMs = BEAT_MS }: Options) {
     });
   }
 
+  function publishChat(boardId: string, by: string) {
+    if (!rooms.has(boardId)) return;
+    enqueue(boardId, (room) => {
+      for (const client of room.clients) send(client, { type: "chat", by });
+    });
+  }
+
   // Finds dead connections, and logins that have ended.
   const beat = setInterval(() => {
     for (const [boardId, room] of rooms) {
@@ -257,13 +271,14 @@ export function createLiveServer({ check, origin, beatMs = BEAT_MS }: Options) {
     sockets.close();
   }
 
-  return { upgrade, publish, tellPeople, close };
+  return { upgrade, publish, publishChat, tellPeople, close };
 }
 
 function parse(data: string): ClientMessage | null {
   try {
     const message = JSON.parse(data);
     const { type, cardId } = message;
+    if (type === "typing") return { type };
     if (type !== "open" || (cardId !== null && !(typeof cardId === "string" && ID.test(cardId)))) {
       return null;
     }

@@ -10,7 +10,7 @@ async function main() {
   Object.assign(process.env, { NODE_ENV: dev ? "development" : "production" });
   const { default: next } = await import("next");
   const { createLiveServer } = await import("@/lib/live-server");
-  const { setPublisher, setTellPeople } = await import("@/lib/live");
+  const { setPublishChat, setPublisher, setTellPeople } = await import("@/lib/live");
   const { LIVE_PATH } = await import("@/lib/live-protocol");
 
   // Next.js answers every upgrade on the server it's given, and would cut off ours. So
@@ -31,6 +31,7 @@ async function main() {
     origin: process.env.BETTER_AUTH_URL && new URL(process.env.BETTER_AUTH_URL).origin,
   });
   setPublisher(live.publish);
+  setPublishChat(live.publishChat);
   setTellPeople(live.tellPeople);
 
   const server = createServer((request, response) => void handle(request, response));

@@ -27,6 +27,8 @@ model User {
   comments      Comment[]
   notifications Notification[] @relation("recipient")
   notified      Notification[] @relation("actor")
+  chatMessages  ChatMessage[]
+  chatReads     ChatRead[]
 
   @@map("user")
 }
@@ -93,6 +95,8 @@ model Board {
   members       BoardMember[]
   invites       BoardInvite[]
   notifications Notification[]
+  chatMessages  ChatMessage[]
+  chatReads     ChatRead[]
   createdAt     DateTime       @default(now())
   updatedAt     DateTime       @updatedAt
 
@@ -142,7 +146,9 @@ model List {
   position Int
   boardId  String
   board    Board  @relation(fields: [boardId], references: [id], onDelete: Cascade)
-  cards    Card[]
+  cards    Card[] @relation("cards")
+  // Cards that come back to this list.
+  repeats  Card[] @relation("repeats")
 
   @@index([boardId, position])
   @@map("list")
@@ -156,7 +162,14 @@ model Card {
   dueDate       String?
   position      Int
   listId        String
-  list          List           @relation(fields: [listId], references: [id], onDelete: Cascade)
+  list          List           @relation("cards", fields: [listId], references: [id], onDelete: Cascade)
+  // One of REPEATS in src/lib/board-model.ts, for a card that comes back by itself.
+  repeat        String?
+  // The day of the month it was set for, as shorter months don't all have it.
+  repeatDay     Int?
+  // The list it comes back to.
+  repeatListId  String?
+  repeatList    List?          @relation("repeats", fields: [repeatListId], references: [id], onDelete: SetNull)
   assignees     CardAssignee[]
   comments      Comment[]
   notifications Notification[]
@@ -164,6 +177,7 @@ model Card {
   updatedAt     DateTime       @updatedAt
 
   @@index([listId, position])
+  @@index([repeatListId])
   @@map("card")
 }
 
@@ -198,6 +212,36 @@ model Comment {
   @@map("comment")
 }
 
+// A message in a board's chat. Kept when the author leaves the board.
+model ChatMessage {
+  id            String         @id @default(cuid())
+  text          String
+  boardId       String
+  board         Board          @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  authorId      String
+  author        User           @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  notifications Notification[]
+  createdAt     DateTime       @default(now())
+
+  @@index([boardId, createdAt])
+  @@index([authorId])
+  @@map("chat_message")
+}
+
+// How far someone has read a board's chat.
+model ChatRead {
+  id      String   @id @default(cuid())
+  boardId String
+  board   Board    @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  readAt  DateTime
+
+  @@unique([boardId, userId])
+  @@index([userId])
+  @@map("chat_read")
+}
+
 // Something one person should know about. Deleting what it's about deletes it too.
 model Notification {
   id         String       @id @default(cuid())
@@ -215,6 +259,8 @@ model Notification {
   comment    Comment?     @relation(fields: [commentId], references: [id], onDelete: Cascade)
   inviteId   String?
   invite     BoardInvite? @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  messageId  String?
+  message    ChatMessage? @relation(fields: [messageId], references: [id], onDelete: Cascade)
   // The role offered or given, for "invite" and "role".
   role       String?
   // The board's name at the time, for "removed", as they can't see the board any more.
@@ -228,5 +274,6 @@ model Notification {
   @@index([cardId])
   @@index([commentId])
   @@index([inviteId])
+  @@index([messageId])
   @@map("notification")
 }

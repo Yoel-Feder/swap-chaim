@@ -7,6 +7,10 @@ So far:
 - Sign up and log in with email and password, and reset a forgotten password.
 - Make boards with lists and cards, and drag them into order. Boards are private
   until their owner shares them.
+- See cards on a calendar by due date, and drag one to another day to change it.
+- Make a card repeat every day, week or month. It comes back to its list by itself.
+- Say what to do, such as “add milk to To do”, “move milk to Done” or “open milk”.
+- Chat with the others on a board, see who is typing, and mention someone with @name.
 - Assign cards to people on the board, and comment on cards.
 - See other people's changes as they happen, who else is looking at the board, and which
   card they have open.
@@ -42,6 +46,23 @@ logged in and what their role allows. Keep it that way when adding features.
   connect, and asks again regularly and whenever people on the board change.
 - In the browser, `board-state.ts` decides what's on screen and `use-live.ts` holds the
   connection.
+
+## Repeating cards
+
+- `src/lib/repeat.ts` checks every minute, and when the server starts, for cards whose next
+  day has come. It moves them back to the list they were in when they were set to repeat.
+- Days are the server's own, so run it in the time zone of the people using it.
+
+## Voice control
+
+- `src/lib/voice-commands.ts` works out what was meant. Listening is done by the browser, so
+  it needs Chrome, a microphone and an internet connection. Chrome sends the sound to Google.
+
+## Chat
+
+- `src/lib/chat.ts` reads and saves messages. Viewers can read them but not write.
+- The WebSocket only says that there's something new, or that someone is typing. The
+  browser then loads `/api/chat`, which checks who is asking.
 
 ## Notifications
 

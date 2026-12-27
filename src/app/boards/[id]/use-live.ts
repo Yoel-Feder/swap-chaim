@@ -10,6 +10,8 @@ export type Trace = { by: string; key: number; look: "held" | "brief" | "long" }
 
 const TRACE_MS = { brief: 2600, long: 7000 };
 const ANNOUNCE_AFTER_MS = 1200;
+/** A little longer than people take between two "typing" messages. */
+const TYPING_MS = 4000;
 
 type Options = {
   board: Board;
@@ -32,6 +34,11 @@ export function useLive({ board, people, openCardId, onEvent, onLatest }: Option
   const [editors, setEditors] = useState<Record<string, string>>({});
   const [commentChanges, setCommentChanges] = useState<Record<string, number>>({});
 
+  /** Goes up when the chat may have something new. */
+  const [chatChanges, setChatChanges] = useState(0);
+  /** Who is writing in the chat, with a key for the last we heard of it. */
+  const [typing, setTyping] = useState<Record<string, number>>({});
+
   /** The same as `you`, but right even before the page has caught up. */
   const yourId = useRef<string | null>(null);
   const nextKey = useRef(0);
@@ -49,6 +56,14 @@ export function useLive({ board, people, openCardId, onEvent, onLatest }: Option
 
   function dropTraces(keys: Set<number>) {
     setTraces((all) => Object.fromEntries(Object.entries(all).filter(([, t]) => !keys.has(t.key))));
+  }
+
+  /** With a key, only if nothing was heard since. */
+  function stopTyping(id: string, key?: number) {
+    setTyping((all) => {
+      if (!(id in all) || (key !== undefined && all[id] !== key)) return all;
+      return Object.fromEntries(Object.entries(all).filter(([other]) => other !== id));
+    });
   }
 
   function announce(text: string, name: string) {
@@ -117,12 +132,22 @@ export function useLive({ board, people, openCardId, onEvent, onLatest }: Option
         setYou(message.you);
         setHere(message.here);
         onLatest(message.version);
+        setChatChanges((count) => count + 1);
         if (openCardId) tell({ type: "open", cardId: openCardId });
         return;
       case "here":
         return setHere(message.here);
       case "event":
         return receive(message.event);
+      case "chat":
+        stopTyping(message.by);
+        return setChatChanges((count) => count + 1);
+      case "typing": {
+        const { id } = message;
+        const key = nextKey.current++;
+        setTyping((all) => ({ ...all, [id]: key }));
+        return later(() => stopTyping(id, key), TYPING_MS);
+      }
     }
   }
 
@@ -152,6 +177,10 @@ export function useLive({ board, people, openCardId, onEvent, onLatest }: Option
   useEffect(() => onOpenCard(openCardId), [openCardId]);
 
   return {
+    you,
+    chatChanges,
+    typing: people.filter((person) => person.id in typing).map((person) => person.name),
+    sendTyping: () => tell({ type: "typing" }),
     others: here.filter((person) => person.id !== you),
     offline,
     traces,

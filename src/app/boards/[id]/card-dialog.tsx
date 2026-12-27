@@ -3,13 +3,22 @@
 import { useRef, useState, type FormEvent } from "react";
 import { ConfirmDialog, Dialog } from "@/components/dialog";
 import { Field, FormError, SmallButton } from "@/components/ui";
-import { MAX_CARD_TITLE, MAX_DESCRIPTION, type Card, type CardFields, type Role } from "@/lib/board-model";
+import {
+  MAX_CARD_TITLE,
+  MAX_DESCRIPTION,
+  REPEAT_NAME,
+  REPEATS,
+  type Card,
+  type CardFields,
+  type Repeat,
+  type Role,
+} from "@/lib/board-model";
 import { DeletedNote } from "./card-details";
 import { Comments, hasUnsentComment } from "./comments";
 import { AssigneePicker } from "./people";
 
 type Fields = Omit<CardFields, "id">;
-const FIELD_NAMES = ["title", "description", "dueDate"] as const;
+const FIELD_NAMES = ["title", "description", "dueDate", "repeat"] as const;
 type FieldName = (typeof FIELD_NAMES)[number];
 
 /** What you typed in a field, and what the card said when you started. */
@@ -19,6 +28,7 @@ type Props = {
   boardId: string;
   role: Role;
   card: Card;
+  listTitle: string;
   /** True once someone else has deleted it. `card` is then how it last was. */
   isDeleted: boolean;
   /** The name of whoever else last edited it. */
@@ -36,6 +46,7 @@ export function CardDialog({
   boardId,
   role,
   card,
+  listTitle,
   isDeleted,
   editor,
   commentChanges,
@@ -76,6 +87,7 @@ export function CardDialog({
     if (isEdited("title")) fields.title = shown("title").trim();
     if (isEdited("description")) fields.description = shown("description").trim();
     if (isEdited("dueDate")) fields.dueDate = shown("dueDate") || null;
+    if (isEdited("repeat") && shown("dueDate")) fields.repeat = (shown("repeat") || null) as Repeat | null;
     if (Object.keys(fields).length) onSave(fields);
     // The card is saved, but a comment still being written would be lost.
     if (unsent()) setAsking("discard");
@@ -163,6 +175,35 @@ export function CardDialog({
               required={false}
             />
             {conflict("dueDate", "due date")}
+          </div>
+          <div>
+            <label htmlFor="repeat" className="mb-2 block text-sm font-medium">
+              Repeat
+            </label>
+            <select
+              id="repeat"
+              name="repeat"
+              value={shown("dueDate") ? shown("repeat") : ""}
+              onChange={(event) => type("repeat", event.target.value)}
+              disabled={isDeleted || !shown("dueDate")}
+              aria-describedby="repeat-hint"
+              className="h-12 w-full rounded-[3px] border border-line bg-white px-3 text-base hover:border-ink disabled:opacity-60"
+            >
+              <option value="">Doesn’t repeat</option>
+              {REPEATS.map((repeat) => (
+                <option key={repeat} value={repeat}>
+                  {REPEAT_NAME[repeat]}
+                </option>
+              ))}
+            </select>
+            <p id="repeat-hint" className="mt-2 text-sm text-muted">
+              {!shown("dueDate")
+                ? "Give the card a due date to repeat it."
+                : isEdited("repeat") && shown("repeat")
+                  ? `It will come back to “${listTitle}” by itself, counting from the due date.`
+                  : "A repeating card comes back to its list by itself on its next day."}
+            </p>
+            {conflict("repeat", "repeat")}
           </div>
           {!isDeleted && <AssigneePicker assignees={card.assignees} onToggle={onAssign} />}
           <FormError message={error ?? saveError} />

@@ -15,6 +15,7 @@ type About = {
   cardId?: string;
   commentId?: string;
   inviteId?: string;
+  messageId?: string;
   role?: string;
   boardTitle?: string;
 };

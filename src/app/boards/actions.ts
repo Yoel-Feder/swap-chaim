@@ -4,11 +4,12 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import type { BoardColor, Change, SharedRole } from "@/lib/board-model";
 import * as boards from "@/lib/boards";
+import * as chat from "@/lib/chat";
 import * as comments from "@/lib/comments";
 import * as sharing from "@/lib/sharing";
 
-// Anyone can call these directly. The checks are in lib/boards.ts, lib/sharing.ts
-// and lib/comments.ts.
+// Anyone can call these directly. The checks are in lib/boards.ts, lib/sharing.ts,
+// lib/comments.ts and lib/chat.ts.
 
 function describe(error: unknown) {
   if (error instanceof boards.BoardError) return error.message;
@@ -90,6 +91,22 @@ export async function editComment(boardId: string, cardId: string, id: string, t
 export async function deleteComment(boardId: string, cardId: string, id: string) {
   const error = await attempt(() => comments.deleteComment(boardId, cardId, id));
   return withComments(boardId, cardId, error);
+}
+
+// The chat loads itself, so these leave the rest of the page alone.
+
+/** Returns a message if it wasn't sent. */
+export async function sendMessage(boardId: string, text: string) {
+  try {
+    await chat.sendMessage(boardId, text);
+    return null;
+  } catch (error) {
+    return describe(error);
+  }
+}
+
+export async function readChat(boardId: string, messageId: string) {
+  await chat.readChat(boardId, messageId);
 }
 
 export async function leaveBoard(boardId: string) {

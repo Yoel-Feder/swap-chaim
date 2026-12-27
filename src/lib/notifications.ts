@@ -43,6 +43,7 @@ export async function getNotices(): Promise<Notices> {
         board: { select: { id: true, title: true, color: true } },
         card: { select: { id: true, title: true } },
         comment: { select: { text: true } },
+        message: { select: { text: true } },
       },
     });
   const [count, unread, read] = await Promise.all([
@@ -59,6 +60,7 @@ export async function getNotices(): Promise<Notices> {
     // Comments read together stay together.
     const key =
       row.type === "comment" ? `${row.cardId} ${row.readAt?.getTime() ?? "unread"}` : row.id;
+    const said = row.comment ?? row.message;
     const group = notices.get(key);
     if (group) {
       if (!group.actors.includes(actor)) group.actors.push(actor);
@@ -76,7 +78,7 @@ export async function getNotices(): Promise<Notices> {
         color: row.board.color as BoardColor,
       },
       card: row.card,
-      excerpt: row.comment && shorten(row.comment.text),
+      excerpt: said && shorten(said.text),
       role: row.role === null ? null : sharedRole(row.role),
       inviteId: row.inviteId,
     });

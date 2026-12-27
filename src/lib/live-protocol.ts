@@ -13,6 +13,9 @@ export type ServerMessage =
   | { type: "hello"; you: string; version: number; here: Presence[] }
   | { type: "event"; event: BoardEvent }
   | { type: "here"; here: Presence[] }
+  // Someone wrote in the chat. As with notifications, the browser loads what it says.
+  | { type: "chat"; by: string }
+  | { type: "typing"; id: string }
   // Your notifications changed, or you just connected. It never says what they are:
   // the browser loads them, which checks who is asking.
   | { type: "notices" }
@@ -20,7 +23,7 @@ export type ServerMessage =
   | { type: "beat" };
 
 /** Changes aren't sent this way. They go through the server actions, which check them. */
-export type ClientMessage = { type: "open"; cardId: string | null };
+export type ClientMessage = { type: "open"; cardId: string | null } | { type: "typing" };
 
 export const BEAT_MS = 25_000;
 

@@ -8,10 +8,12 @@ import {
   MAX_CARD_TITLE,
   MAX_DESCRIPTION,
   MAX_NAME,
+  REPEATS,
   type Board,
   type BoardColor,
   type CardFields,
   type Change,
+  type Repeat,
   type Role,
   type SharedRole,
 } from "@/lib/board-model";
@@ -127,6 +129,11 @@ function dueDate(value: unknown) {
   return value;
 }
 
+function repeat(value: unknown) {
+  if (value !== null && !REPEATS.includes(value as Repeat)) throw invalid();
+  return value as Repeat | null;
+}
+
 export async function getBoards() {
   const userId = await requireUserId();
   const boards = await db.board.findMany({
@@ -181,6 +188,7 @@ export const getBoard = cache(async (boardId: string): Promise<Board | null> => 
                 title: true,
                 description: true,
                 dueDate: true,
+                repeat: true,
                 assignees: { orderBy: { createdAt: "asc" }, select: { userId: true } },
                 _count: { select: { comments: true } },
               },
@@ -201,6 +209,7 @@ export const getBoard = cache(async (boardId: string): Promise<Board | null> => 
         ...list,
         cards: list.cards.map(({ assignees, _count, ...card }) => ({
           ...card,
+          repeat: card.repeat as Repeat | null,
           assignees: assignees.map((assignee) => assignee.userId),
           commentCount: _count.comments,
         })),
@@ -348,9 +357,22 @@ async function applyToDatabase(
       if (change.title !== undefined) data.title = text(change.title, MAX_CARD_TITLE);
       if (change.description !== undefined) data.description = description(change.description);
       if (change.dueDate !== undefined) data.dueDate = dueDate(change.dueDate);
+      if (change.repeat !== undefined) data.repeat = repeat(change.repeat);
       if (!Object.keys(data).length) throw invalid();
-      mustMatch(await tx.card.updateMany({ where: cardWhere(change.id), data }));
-      return { type: "updateCard", id: change.id, ...data };
+      const card = await tx.card.findFirst({ where: cardWhere(change.id) });
+      if (!card) throw gone();
+      const due = data.dueDate === undefined ? card.dueDate : data.dueDate;
+      // Without a date there's nothing to count from.
+      if (!due && (data.repeat || card.repeat)) data.repeat = null;
+      await tx.card.update({
+        where: { id: card.id },
+        data: {
+          ...data,
+          ...(data.dueDate || data.repeat ? { repeatDay: Number(due?.slice(8)) || null } : {}),
+          ...(data.repeat ? { repeatListId: card.listId } : {}),
+        },
+      });
+      return { type: "updateCard", id: card.id, ...data };
     }
 
     case "assignCard":

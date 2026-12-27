@@ -17,12 +17,23 @@ export const MAX_DESCRIPTION = 5000;
 export const MAX_EMAIL = 254;
 export const MAX_COMMENT = 2000;
 
+export const REPEATS = ["daily", "weekly", "monthly"] as const;
+export type Repeat = (typeof REPEATS)[number];
+
+export const REPEAT_NAME: Record<Repeat, string> = {
+  daily: "Every day",
+  weekly: "Every week",
+  monthly: "Every month",
+};
+
 /** The parts of a card that are edited together and saved with a button. */
 export type CardFields = {
   id: string;
   title: string;
   description: string;
   dueDate: string | null;
+  /** How often it comes back by itself. Only a card with a due date can. */
+  repeat: Repeat | null;
 };
 /** `assignees` holds the ids of people on the board. */
 export type Card = CardFields & { assignees: string[]; commentCount: number };
@@ -89,7 +100,9 @@ export type Change =
   | { type: "assignCard"; id: string; personId: string }
   | { type: "unassignCard"; id: string; personId: string }
   | { type: "moveCard"; id: string; listId: string; index: number }
-  | { type: "deleteCard"; id: string };
+  | { type: "deleteCard"; id: string }
+  // A repeating card coming back. Only the server makes this one, in src/lib/repeat.ts.
+  | { type: "repeatCard"; id: string; listId: string; dueDate: string };
 
 /** Something that was saved, as sent to everyone looking at the board. `by` is a person's id. */
 export type BoardEvent = { version: number; by: string } & (
@@ -158,6 +171,7 @@ export function applyChange(board: Board, change: Change): Board {
         title: change.title,
         description: "",
         dueDate: null,
+        repeat: null,
         assignees: [],
         commentCount: 0,
       };
@@ -167,14 +181,18 @@ export function applyChange(board: Board, change: Change): Board {
       };
     }
     case "updateCard": {
-      const { id, title, description, dueDate } = change;
-      return editCard(board, id, (card) => ({
-        ...card,
-        title: title ?? card.title,
-        description: description ?? card.description,
-        // Null means the date was cleared.
-        dueDate: dueDate === undefined ? card.dueDate : dueDate,
-      }));
+      const { id, title, description, repeat } = change;
+      return editCard(board, id, (card) => {
+        // Null means it was cleared.
+        const dueDate = change.dueDate === undefined ? card.dueDate : change.dueDate;
+        return {
+          ...card,
+          title: title ?? card.title,
+          description: description ?? card.description,
+          dueDate,
+          repeat: !dueDate ? null : repeat === undefined ? card.repeat : repeat,
+        };
+      });
     }
     case "assignCard":
     case "unassignCard":
@@ -189,6 +207,11 @@ export function applyChange(board: Board, change: Change): Board {
       });
     case "moveCard":
       return { ...board, lists: moveCard(lists, change.id, change.listId, change.index) };
+    case "repeatCard": {
+      const { id, listId, dueDate } = change;
+      const moved = { ...board, lists: moveCard(lists, id, listId, Infinity) };
+      return editCard(moved, id, (card) => ({ ...card, dueDate }));
+    }
     case "deleteCard":
       return {
         ...board,

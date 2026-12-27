@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Dialog } from "@/components/dialog";
 import { SmallButton } from "@/components/ui";
-import type { Card } from "@/lib/board-model";
+import { REPEAT_NAME, type Card } from "@/lib/board-model";
 import { DueDate } from "./card-item";
 import { Comments } from "./comments";
 import { Initial, useAssignees } from "./people";
@@ -32,6 +32,7 @@ export function CardDetails({ boardId, card, isDeleted, commentChanges, onClose 
         {card.dueDate && (
           <p className="text-sm text-muted">
             <DueDate date={card.dueDate} />
+            {card.repeat && ` · ${REPEAT_NAME[card.repeat]}`}
           </p>
         )}
         {card.description ? (

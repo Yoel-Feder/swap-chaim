@@ -31,11 +31,15 @@ import {
   type List,
   type Sharing,
 } from "@/lib/board-model";
+import { countLabel } from "@/lib/notification-model";
+import type { Command } from "@/lib/voice-commands";
 import { Bell } from "../../notifications/bell";
 import { BoardSettings } from "./board-settings";
 import { isDeletedByWaiting } from "./board-state";
+import { Calendar } from "./calendar";
 import { CardDetails } from "./card-details";
 import { CardDialog } from "./card-dialog";
+import { ChatPanel } from "./chat-panel";
 import { DraggedCard } from "./card-item";
 import { findCollisions, isList, keyboardCoordinates } from "./drag";
 import { glide } from "./glide";
@@ -46,11 +50,13 @@ import { ShareButton } from "./share-dialog";
 import { PeopleContext } from "./people";
 import { newId, useBoard } from "./use-board";
 import { useReducedMotion } from "./use-browser";
+import { useChat } from "./use-chat";
 import { useLive } from "./use-live";
+import { VoiceControl } from "./voice-control";
 
-type Props = { board: Board; sharing: Sharing; unread: number };
+type Props = { board: Board; sharing: Sharing; unread: number; unreadMessages: number };
 
-export function BoardView({ board: fromServer, sharing, unread }: Props) {
+export function BoardView({ board: fromServer, sharing, unread, unreadMessages }: Props) {
   const { state, board, dispatch, change, error, setError } = useBoard(fromServer);
   const clearError = () => setError(null);
   // While a card is dragged, the lists as they'd be if it were dropped now.
@@ -59,17 +65,27 @@ export function BoardView({ board: fromServer, sharing, unread }: Props) {
   const [openCardId, setOpenCardId] = useState<string | null>(null);
   // A link to a card opens it. The address then goes back to the board's own, so the
   // same link works again after the card is closed.
-  const linkedCardId = useSearchParams().get("card");
+  const search = useSearchParams();
+  const linkedCardId = search.get("card");
   const [lastLinked, setLastLinked] = useState<string | null>(null);
   if (linkedCardId !== lastLinked) {
     setLastLinked(linkedCardId);
     if (linkedCardId) setOpenCardId(linkedCardId);
   }
+  // The same goes for a link to the chat.
+  const linkedChat = search.has("chat");
+  const [chatOpen, setChatOpen] = useState(linkedChat);
+  const [lastLinkedChat, setLastLinkedChat] = useState(linkedChat);
+  if (linkedChat !== lastLinkedChat) {
+    setLastLinkedChat(linkedChat);
+    if (linkedChat) setChatOpen(true);
+  }
   useEffect(() => {
-    if (linkedCardId) window.history.replaceState(null, "", window.location.pathname);
-  }, [linkedCardId]);
+    if (linkedCardId || linkedChat) window.history.replaceState(null, "", window.location.pathname);
+  }, [linkedCardId, linkedChat]);
   // The open card as last seen, so it stays readable if someone deletes it.
   const [lastOpenCard, setLastOpenCard] = useState<Card | null>(null);
+  const [view, setView] = useState<"board" | "calendar">("board");
   const [deletingListId, setDeletingListId] = useState<string | null>(null);
   const reducedMotion = useReducedMotion();
   const canEdit = board.role !== "viewer";
@@ -110,6 +126,12 @@ export function BoardView({ board: fromServer, sharing, unread }: Props) {
       ),
     onLatest: (version) => dispatch({ type: "latest", version }),
   });
+  const chat = useChat({
+    boardId: board.id,
+    initialUnread: unreadMessages,
+    changes: live.chatChanges,
+    open: chatOpen,
+  });
   const { others, traces } = live;
   const marks = useMemo(() => ({ others, traces }), [others, traces]);
 
@@ -122,6 +144,22 @@ export function BoardView({ board: fromServer, sharing, unread }: Props) {
     document.dispatchEvent(new KeyboardEvent("keydown", { code: "Escape", key: "Escape" }));
     setError(`Someone deleted the ${lostDrag} you were moving.`);
   }, [lostDrag, setError]);
+
+  function obey(command: Command) {
+    switch (command.type) {
+      case "addCard":
+        return change({ type: "addCard", id: newId(), listId: command.list.id, title: command.title });
+      case "addList":
+        return change({ type: "addList", id: newId(), title: command.title });
+      case "moveCard": {
+        const others = command.list.cards.filter((card) => card.id !== command.id);
+        const { id, list } = command;
+        return change({ type: "moveCard", id, listId: list.id, index: others.length });
+      }
+      case "openCard":
+        return setOpenCardId(command.id);
+    }
+  }
 
   function stopDragging() {
     setDragging(null);
@@ -210,14 +248,46 @@ export function BoardView({ board: fromServer, sharing, unread }: Props) {
                 <Bell
                   unread={unread}
                   openCardId={foundCard ? openCardId : null}
-                  here={{ boardId: board.id, openCard: setOpenCardId }}
+                  here={{
+                    boardId: board.id,
+                    openCard: setOpenCardId,
+                    openChat: () => setChatOpen(true),
+                  }}
                 />
               </div>
             </div>
             <h1 className="mt-4 line-clamp-2 text-4xl font-bold tracking-[-0.045em] break-words sm:text-6xl sm:leading-[1.05]">
               {board.title}
             </h1>
-            <div className="mt-2 flex h-7 items-center gap-3 text-sm text-muted sm:mt-3">
+            <div className="mt-2 flex min-h-10 flex-wrap items-center gap-x-3 text-sm text-muted sm:mt-3">
+              <div role="group" aria-label="View" className="mr-2 flex gap-1">
+                {(["board", "calendar"] as const).map((name) => (
+                  <button
+                    key={name}
+                    type="button"
+                    aria-pressed={view === name}
+                    onClick={() => setView(name)}
+                    className={`h-9 rounded-[3px] border px-3 font-medium capitalize transition-colors ${view === name ? "border-ink bg-white text-ink" : "border-hairline hover:border-ink hover:text-ink"}`}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+              {canEdit && <VoiceControl lists={board.lists} onCommand={obey} />}
+              <SmallButton
+                look="quiet"
+                className="h-9 px-3"
+                aria-expanded={chatOpen}
+                aria-label={chat.unread ? `Chat, ${countLabel(chat.unread)} unread` : "Chat"}
+                onClick={() => setChatOpen(!chatOpen)}
+              >
+                Chat
+                {chat.unread > 0 && (
+                  <span className="ml-2 rounded-[2px] bg-accent px-1 text-xs leading-5 text-white tabular-nums">
+                    {countLabel(chat.unread)}
+                  </span>
+                )}
+              </SmallButton>
               <PeopleHere />
               <p role="status">
                 {live.offline
@@ -233,68 +303,85 @@ export function BoardView({ board: fromServer, sharing, unread }: Props) {
 
           <main
             ref={main}
-            className={`min-h-0 flex-1 overflow-x-auto px-5 pb-6 sm:px-10 ${dragging ? "" : "snap-x snap-mandatory sm:snap-none"}`}
+            className={`min-h-0 flex-1 overflow-x-auto px-5 pb-6 sm:px-10 ${dragging || view === "calendar" ? "" : "snap-x snap-mandatory sm:snap-none"}`}
           >
-            <DndContext
-              id={`board-${board.id}`}
-              sensors={sensors}
-              collisionDetection={findCollisions}
-              accessibility={{
-                announcements,
-                screenReaderInstructions: {
-                  draggable:
-                    "Press Space to pick up, the arrow keys to move, Space again to drop, or Escape to cancel. On a card, press Enter to open it.",
-                },
-              }}
-              onDragStart={({ active }) => {
-                setDragging({ id: String(active.id), type: isList(active) ? "list" : "card" });
-                dispatch({ type: "hold", held: true });
-              }}
-              onDragOver={dragOver}
-              onDragEnd={dragEnd}
-              onDragCancel={stopDragging}
-            >
-              <SortableContext
-                items={lists.map((list) => list.id)}
-                strategy={horizontalListSortingStrategy}
+            {view === "calendar" ? (
+              <Calendar
+                lists={board.lists}
+                canEdit={canEdit}
+                onOpenCard={(id) => {
+                  clearError();
+                  setOpenCardId(id);
+                }}
+                onSetDate={(id, dueDate) => change({ type: "updateCard", id, dueDate })}
+                onDragStart={(id) => {
+                  setDragging({ id, type: "card" });
+                  dispatch({ type: "hold", held: true });
+                }}
+                onDragStop={stopDragging}
+              />
+            ) : (
+              <DndContext
+                id={`board-${board.id}`}
+                sensors={sensors}
+                collisionDetection={findCollisions}
+                accessibility={{
+                  announcements,
+                  screenReaderInstructions: {
+                    draggable:
+                      "Press Space to pick up, the arrow keys to move, Space again to drop, or Escape to cancel. On a card, press Enter to open it.",
+                  },
+                }}
+                onDragStart={({ active }) => {
+                  setDragging({ id: String(active.id), type: isList(active) ? "list" : "card" });
+                  dispatch({ type: "hold", held: true });
+                }}
+                onDragOver={dragOver}
+                onDragEnd={dragEnd}
+                onDragCancel={stopDragging}
               >
-                <ul className="flex h-full w-max items-start gap-6">
-                  {lists.map((list) => (
-                    <ListColumn
-                      key={list.id}
-                      list={list}
-                      canEdit={canEdit}
-                      movingList={dragging?.type === "list"}
-                      onRename={(title) => change({ type: "renameList", id: list.id, title })}
-                      onDelete={() => {
-                        if (list.cards.length) setDeletingListId(list.id);
-                        else change({ type: "deleteList", id: list.id, cardCount: 0 });
-                      }}
-                      onAddCard={(title) =>
-                        change({ type: "addCard", id: newId(), listId: list.id, title })
-                      }
-                      onOpenCard={(id) => {
-                        clearError();
-                        setOpenCardId(id);
-                      }}
-                    />
-                  ))}
-                  {canEdit && (
-                    <li className="w-[82vw] max-w-72 shrink-0 snap-center border-t-2 border-hairline pt-2 sm:w-72">
-                      <InlineForm
-                        label="Add list"
-                        placeholder="List name"
-                        maxLength={MAX_NAME}
-                        onAdd={(title) => change({ type: "addList", id: newId(), title })}
+                <SortableContext
+                  items={lists.map((list) => list.id)}
+                  strategy={horizontalListSortingStrategy}
+                >
+                  <ul className="flex h-full w-max items-start gap-6">
+                    {lists.map((list) => (
+                      <ListColumn
+                        key={list.id}
+                        list={list}
+                        canEdit={canEdit}
+                        movingList={dragging?.type === "list"}
+                        onRename={(title) => change({ type: "renameList", id: list.id, title })}
+                        onDelete={() => {
+                          if (list.cards.length) setDeletingListId(list.id);
+                          else change({ type: "deleteList", id: list.id, cardCount: 0 });
+                        }}
+                        onAddCard={(title) =>
+                          change({ type: "addCard", id: newId(), listId: list.id, title })
+                        }
+                        onOpenCard={(id) => {
+                          clearError();
+                          setOpenCardId(id);
+                        }}
                       />
-                    </li>
-                  )}
-                </ul>
-              </SortableContext>
-              <DragOverlay dropAnimation={reducedMotion ? null : undefined}>
-                {draggedCard && <DraggedCard card={draggedCard} />}
-              </DragOverlay>
-            </DndContext>
+                    ))}
+                    {canEdit && (
+                      <li className="w-[82vw] max-w-72 shrink-0 snap-center border-t-2 border-hairline pt-2 sm:w-72">
+                        <InlineForm
+                          label="Add list"
+                          placeholder="List name"
+                          maxLength={MAX_NAME}
+                          onAdd={(title) => change({ type: "addList", id: newId(), title })}
+                        />
+                      </li>
+                    )}
+                  </ul>
+                </SortableContext>
+                <DragOverlay dropAnimation={reducedMotion ? null : undefined}>
+                  {draggedCard && <DraggedCard card={draggedCard} />}
+                </DragOverlay>
+              </DndContext>
+            )}
           </main>
 
           <div role="alert">
@@ -308,6 +395,18 @@ export function BoardView({ board: fromServer, sharing, unread }: Props) {
             )}
           </div>
 
+          {chatOpen && (
+            <ChatPanel
+              messages={chat.messages}
+              failed={chat.failed}
+              canWrite={canEdit}
+              you={live.you}
+              typing={live.typing}
+              onTyping={live.sendTyping}
+              onSend={chat.send}
+              onClose={() => setChatOpen(false)}
+            />
+          )}
           {openCard && !canEdit && (
             <CardDetails
               key={openCard.id}
@@ -324,6 +423,7 @@ export function BoardView({ board: fromServer, sharing, unread }: Props) {
               boardId={board.id}
               role={board.role}
               card={openCard}
+              listTitle={listOf(openCard.id)?.title ?? ""}
               isDeleted={isCardDeleted}
               editor={live.editors[openCard.id] ?? "Someone"}
               commentChanges={live.commentChanges[openCard.id] ?? 0}

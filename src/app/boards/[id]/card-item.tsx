@@ -2,7 +2,7 @@
 
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import type { Card } from "@/lib/board-model";
+import { REPEAT_NAME, type Card } from "@/lib/board-model";
 import { CardMarks } from "./live-marks";
 import { Initial, useAssignees } from "./people";
 import { useToday } from "./use-browser";
@@ -20,6 +20,11 @@ export function CardFace({ card }: { card: Card }) {
       {(card.dueDate || card.description || card.commentCount > 0 || assignees.length > 0) && (
         <div className="mt-2.5 flex min-h-5 items-center gap-2.5 text-xs text-muted">
           {card.dueDate && <DueDate date={card.dueDate} />}
+          {card.repeat && (
+            <svg viewBox="0 0 14 14" className="w-3.5" fill="none" role="img" aria-label={REPEAT_NAME[card.repeat]}>
+              <path d="M2 7a5 5 0 0 1 8.5-3.5L12 5M12 1.5V5H8.5M12 7a5 5 0 0 1-8.5 3.5L2 9M2 12.5V9h3.5" stroke="currentColor" strokeWidth="1.5" />
+            </svg>
+          )}
           {card.description && (
             <svg viewBox="0 0 14 10" className="w-3.5" role="img" aria-label="Has a description">
               <path d="M0 1h14M0 5h14M0 9h8" stroke="currentColor" strokeWidth="1.5" />

@@ -5,6 +5,7 @@ import type { BoardColor, SharedRole } from "@/lib/board-model";
 export const NOTIFICATION_TYPES = [
   "assigned",
   "comment",
+  "mention",
   "invite",
   "role",
   "removed",
@@ -23,7 +24,7 @@ export type Notice = {
   actors: string[];
   board: { id: string; title: string; color: BoardColor };
   card: { id: string; title: string } | null;
-  /** The start of the newest comment. */
+  /** The start of the newest comment, or of the chat message. */
   excerpt: string | null;
   role: SharedRole | null;
   inviteId: string | null;
@@ -49,6 +50,8 @@ export function describeNotice({ type, actors, board, card, role }: Notice): [st
       return [`${who} assigned you `, card?.title ?? "a card", ""];
     case "comment":
       return [`${who} commented on `, card?.title ?? "a card", ""];
+    case "mention":
+      return [`${who} mentioned you in the chat on `, board.title, ""];
     case "invite":
       return [`${who} invited you to `, board.title, ` as ${as}`];
     case "role":

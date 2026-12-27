@@ -7,6 +7,7 @@ const card = (id: string): Card => ({
   title: id,
   description: "",
   dueDate: null,
+  repeat: null,
   assignees: id === "b" ? ["dana"] : [],
   commentCount: 0,
 });

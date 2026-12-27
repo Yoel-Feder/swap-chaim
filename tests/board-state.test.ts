@@ -16,6 +16,7 @@ const card = (id: string): Card => ({
   title: id,
   description: "",
   dueDate: null,
+  repeat: null,
   assignees: [],
   commentCount: 0,
 });

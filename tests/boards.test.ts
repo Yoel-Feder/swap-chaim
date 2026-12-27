@@ -79,7 +79,7 @@ test("edits are saved", async () => {
   const fields = { id: cardId("b"), title: "New", description: "Notes", dueDate: "2027-01-02" };
   await save({ type: "updateCard", ...fields });
   const saved = (await load()).lists[0].cards[1];
-  assert.deepEqual(saved, { ...fields, assignees: [], commentCount: 0 });
+  assert.deepEqual(saved, { ...fields, repeat: null, assignees: [], commentCount: 0 });
 });
 
 test("deleted cards stay deleted, and later adds and moves still land in order", async () => {

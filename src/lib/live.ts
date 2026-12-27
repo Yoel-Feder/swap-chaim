@@ -10,7 +10,14 @@ export type Publish = (boardId: string, event: BoardEvent) => void;
 /** Tells people, wherever they are in the app, that their notifications changed. */
 export type TellPeople = (userIds: Iterable<string>) => void;
 
-const shared = globalThis as unknown as { lineupPublish?: Publish; lineupTellPeople?: TellPeople };
+/** Tells everyone looking at a board that its chat has something new, written by `by`. */
+export type PublishChat = (boardId: string, by: string) => void;
+
+const shared = globalThis as unknown as {
+  lineupPublish?: Publish;
+  lineupTellPeople?: TellPeople;
+  lineupPublishChat?: PublishChat;
+};
 
 /** Sends an event to everyone looking at the board. Call it once the change is committed. */
 export function publish(boardId: string, event: BoardEvent) {
@@ -29,6 +36,19 @@ export function tellPeople(userIds: Iterable<string>) {
   } catch (error) {
     console.error("Couldn't send a live update:", error);
   }
+}
+
+/** Call it once the message is saved. */
+export function publishChat(boardId: string, by: string) {
+  try {
+    shared.lineupPublishChat?.(boardId, by);
+  } catch (error) {
+    console.error("Couldn't send a live update:", error);
+  }
+}
+
+export function setPublishChat(publish: PublishChat | undefined) {
+  shared.lineupPublishChat = publish;
 }
 
 export function setTellPeople(tell: TellPeople | undefined) {

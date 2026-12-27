@@ -44,6 +44,8 @@ export function describeEvent(board: Board, event: BoardEvent, name: string): st
       return `${name} changed who ${card(change.id)} is assigned to.`;
     case "moveCard":
       return `${name} moved ${card(change.id)} to ${list(change.listId)}.`;
+    case "repeatCard":
+      return `${card(change.id)} came back to ${list(change.listId)}.`;
     case "deleteCard":
       return `${name} deleted ${card(change.id)}.`;
   }
