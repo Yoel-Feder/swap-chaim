@@ -2,7 +2,7 @@
 
 import { useContext, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { FormError, SmallButton } from "@/components/ui";
-import { MAX_MESSAGE, REACTIONS, splitMentions, type ChatMessage } from "@/lib/chat-model";
+import { MAX_MESSAGE, splitMentions, type ChatMessage } from "@/lib/chat-model";
 import { Initial, PeopleContext } from "./people";
 
 /** Often enough that others keep seeing "typing", without sending every key. */
@@ -19,68 +19,8 @@ type Props = {
   typing: string[];
   onTyping: () => void;
   onSend: (text: string) => Promise<string | null>;
-  onReact: (messageId: string, emoji: string, on: boolean) => Promise<string | null>;
   onClose: () => void;
 };
-
-type ReactionsProps = {
-  message: ChatMessage;
-  canReact: boolean;
-  onReact: (emoji: string, on: boolean) => void;
-};
-
-function Reactions({ message: { reactions }, canReact, onReact }: ReactionsProps) {
-  const [choosing, setChoosing] = useState(false);
-  const unused = REACTIONS.filter((emoji) => !reactions.some((reaction) => reaction.emoji === emoji));
-  if (!reactions.length && !canReact) return null;
-  return (
-    <div className="mt-1 flex min-h-7 flex-wrap items-center gap-1">
-      {reactions.map(({ emoji, names, isYours }) => (
-        <button
-          key={emoji}
-          type="button"
-          disabled={!canReact}
-          aria-pressed={isYours}
-          aria-label={`${emoji} from ${names.join(", ")}`}
-          title={names.join(", ")}
-          onClick={() => onReact(emoji, !isYours)}
-          className={`pop-in flex h-7 items-center gap-1 rounded-[3px] border px-1.5 text-xs tabular-nums ${isYours ? "border-accent bg-accent/8 font-semibold text-accent" : "border-hairline bg-white enabled:hover:border-ink"}`}
-        >
-          <span className="text-sm">{emoji}</span>
-          <span key={names.length} className="count-in">
-            {names.length}
-          </span>
-        </button>
-      ))}
-      {canReact && choosing &&
-        unused.map((emoji) => (
-          <button
-            key={emoji}
-            type="button"
-            aria-label={`React with ${emoji}`}
-            onClick={() => {
-              setChoosing(false);
-              onReact(emoji, true);
-            }}
-            className="pop-in grid size-7 place-items-center rounded-[3px] text-base transition-transform hover:scale-125"
-          >
-            {emoji}
-          </button>
-        ))}
-      {canReact && unused.length > 0 && (
-        <button
-          type="button"
-          aria-expanded={choosing}
-          aria-label={choosing ? "Close reactions" : "Add a reaction"}
-          onClick={() => setChoosing(!choosing)}
-          className={`h-7 rounded-[3px] px-1.5 text-xs font-medium text-muted hover:text-ink focus-visible:opacity-100 ${choosing || reactions.length ? "" : "opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100"}`}
-        >
-          {choosing ? "Close" : "+ React"}
-        </button>
-      )}
-    </div>
-  );
-}
 
 function timeLabel(iso: string) {
   const date = new Date(iso);
@@ -98,7 +38,7 @@ function typingLabel(names: string[]) {
   return `${names.join(" and ")} ${names.length === 1 ? "is" : "are"} typing…`;
 }
 
-export function ChatPanel({ messages, failed, canWrite, you, typing, onTyping, onSend, onReact, onClose }: Props) {
+export function ChatPanel({ messages, failed, canWrite, you, typing, onTyping, onSend, onClose }: Props) {
   const people = useContext(PeopleContext);
   const [text, setText] = useState("");
   const [caret, setCaret] = useState(0);
@@ -183,9 +123,9 @@ export function ChatPanel({ messages, failed, canWrite, you, typing, onTyping, o
         {!messages && !failed && <p className="text-sm text-muted">Loading…</p>}
         {failed && <p className="mb-3 text-sm font-medium text-danger">The chat may be out of date.</p>}
         {messages?.length === 0 && <p className="text-sm text-muted">No messages yet.</p>}
-        <ul className="space-y-2">
+        <ul className="space-y-4">
           {messages?.map((message) => (
-            <li key={message.id} className="group flex gap-3 text-sm">
+            <li key={message.id} className="flex gap-3 text-sm">
               <Initial name={message.author} size="medium" />
               <div className="min-w-0 flex-1">
                 <p className="flex flex-wrap gap-x-2">
@@ -207,11 +147,6 @@ export function ChatPanel({ messages, failed, canWrite, you, typing, onTyping, o
                     ),
                   )}
                 </p>
-                <Reactions
-                  message={message}
-                  canReact={canWrite}
-                  onReact={async (emoji, on) => setError(await onReact(message.id, emoji, on))}
-                />
               </div>
             </li>
           ))}

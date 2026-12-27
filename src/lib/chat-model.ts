@@ -2,17 +2,12 @@
 
 export const MAX_MESSAGE = 1000;
 
-export const REACTIONS = ["👍", "❤️", "😂", "🎉", "👀", "✅"] as const;
-/** One emoji on a message, and who chose it. */
-export type Reaction = { emoji: string; names: string[]; isYours: boolean };
-
 export type ChatMessage = {
   id: string;
   text: string;
   author: string;
   isYours: boolean;
   createdAt: string;
-  reactions: Reaction[];
 };
 /** The newest messages, oldest first. */
 export type Chat = { messages: ChatMessage[]; unread: number };

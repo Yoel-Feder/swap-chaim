@@ -92,24 +92,6 @@ test("messages are unread for everyone but their author, until read", async () =
   assert.equal(await chat.getUnreadMessages(boardId), 1);
 });
 
-test("reactions are counted once per person, and can be taken back", async () => {
-  await chat.sendMessage(boardId, "Shipped");
-  const { id } = (await chat.getChat(boardId)).messages[0];
-  const shown = async () => (await chat.getChat(boardId)).messages[0].reactions;
-  await chat.react(boardId, id, "🎉", true);
-  await chat.react(boardId, id, "🎉", true);
-  as("dana");
-  await chat.react(boardId, id, "🎉", true);
-  assert.deepEqual(await shown(), [{ emoji: "🎉", names: ["owner", "dana"], isYours: true }]);
-  await chat.react(boardId, id, "🎉", false);
-  assert.deepEqual(await shown(), [{ emoji: "🎉", names: ["owner"], isYours: false }]);
-  await assert.rejects(chat.react(boardId, id, "<b>", true), boards.BoardError);
-  as("sam");
-  await assert.rejects(chat.react(boardId, id, "🎉", true), boards.BoardError);
-  as("eve");
-  await assert.rejects(chat.react(boardId, id, "🎉", true), boards.BoardError);
-});
-
 test("a card can be added with a due date, if it's a real one", async () => {
   const add = (letter: string, dueDate: string) =>
     boards.saveChange(boardId, { type: "addCard", id: letter.repeat(24), listId: lists[1], title: letter, dueDate });

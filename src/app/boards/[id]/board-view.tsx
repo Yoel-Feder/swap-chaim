@@ -28,7 +28,6 @@ import {
   moveCard,
   type Board,
   type Card,
-  type Change,
   type List,
   type Sharing,
 } from "@/lib/board-model";
@@ -38,7 +37,6 @@ import { Bell } from "../../notifications/bell";
 import { BoardSettings } from "./board-settings";
 import { isDeletedByWaiting } from "./board-state";
 import { Calendar } from "./calendar";
-import { celebrate, isFinishedList } from "./celebrate";
 import { CardDetails } from "./card-details";
 import { CardDialog } from "./card-dialog";
 import { ChatPanel } from "./chat-panel";
@@ -119,15 +117,13 @@ export function BoardView({ board: fromServer, sharing, unread, unreadMessages }
     board,
     people: sharing.people,
     openCardId: foundCard ? openCardId : null,
-    onEvent: (event, mark) => {
-      if (event.type === "change") celebrateIfFinished(event.change);
+    onEvent: (event, mark) =>
       glide(main.current, () =>
         flushSync(() => {
           dispatch({ type: "event", event });
           mark();
         }),
-      );
-    },
+      ),
     onLatest: (version) => dispatch({ type: "latest", version }),
   });
   const chat = useChat({
@@ -149,20 +145,6 @@ export function BoardView({ board: fromServer, sharing, unread, unreadMessages }
     setError(`Someone deleted the ${lostDrag} you were moving.`);
   }, [lostDrag, setError]);
 
-  /** Call it before the change shows, to see where the card came from. */
-  function celebrateIfFinished(saved: Change) {
-    if (saved.type !== "moveCard") return;
-    const to = board.lists.find((list) => list.id === saved.listId);
-    const isNew = to && !to.cards.some((card) => card.id === saved.id);
-    if (isNew && isFinishedList(to.title)) celebrate(saved.id);
-  }
-
-  function move(id: string, listId: string, index: number) {
-    const moved: Change = { type: "moveCard", id, listId, index };
-    celebrateIfFinished(moved);
-    change(moved);
-  }
-
   function obey(command: Command) {
     switch (command.type) {
       case "addCard":
@@ -180,7 +162,7 @@ export function BoardView({ board: fromServer, sharing, unread, unreadMessages }
       case "moveCard": {
         const others = command.list.cards.filter((card) => card.id !== command.id);
         const { id, list } = command;
-        return move(id, list.id, others.length);
+        return change({ type: "moveCard", id, listId: list.id, index: others.length });
       }
       case "openCard":
         return setOpenCardId(command.id);
@@ -222,7 +204,7 @@ export function BoardView({ board: fromServer, sharing, unread, unreadMessages }
     const index = overIndex === -1 ? list.cards.findIndex((card) => card.id === id) : overIndex;
     const before = board.lists.find((l) => l.id === list.id);
     if (before?.cards[index]?.id === id) return;
-    move(id, list.id, index);
+    change({ type: "moveCard", id, listId: list.id, index });
   }
 
   function nameOf(item: Active | Over) {
@@ -433,7 +415,6 @@ export function BoardView({ board: fromServer, sharing, unread, unreadMessages }
               typing={live.typing}
               onTyping={live.sendTyping}
               onSend={chat.send}
-              onReact={chat.react}
               onClose={() => setChatOpen(false)}
             />
           )}

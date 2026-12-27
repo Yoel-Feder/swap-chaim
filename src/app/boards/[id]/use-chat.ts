@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { NETWORK_ERROR } from "@/lib/auth-client";
 import type { Chat } from "@/lib/chat-model";
-import { reactToMessage, readChat, sendMessage } from "../actions";
+import { readChat, sendMessage } from "../actions";
 
 type Options = {
   boardId: string;
@@ -57,11 +57,11 @@ export function useChat({ boardId, initialUnread, changes, open }: Options) {
     return () => document.removeEventListener("visibilitychange", read);
   }, [boardId, open, last, unread]);
 
-  /** Loads the chat again after an action. Returns a message if it failed. */
-  async function run(action: Promise<string | null>) {
+  /** Returns a message if it wasn't sent. */
+  async function send(text: string) {
     let error: string | null;
     try {
-      error = await action;
+      error = await sendMessage(boardId, text);
     } catch {
       return NETWORK_ERROR;
     }
@@ -69,9 +69,5 @@ export function useChat({ boardId, initialUnread, changes, open }: Options) {
     return error;
   }
 
-  const send = (text: string) => run(sendMessage(boardId, text));
-  const react = (messageId: string, emoji: string, on: boolean) =>
-    run(reactToMessage(boardId, messageId, emoji, on));
-
-  return { messages: chat?.messages ?? null, unread, failed, send, react };
+  return { messages: chat?.messages ?? null, unread, failed, send };
 }

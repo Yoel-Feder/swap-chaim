@@ -12,8 +12,8 @@ So far:
 - Make a card repeat every day, week or month. It comes back to its list by itself.
 - Say what to do, such as “add milk to To do tomorrow”, “milk is due on Friday”, “move milk
   to Done” or “open milk”. Say “then” between several.
-- Chat with the others on a board, see who is typing, mention someone with @name, and react
-  with an emoji.
+- Chat with the others on a board, see who is typing, and mention someone with
+  @name.
 - Assign cards to people on the board, and comment on cards.
 - See other people's changes as they happen, who else is looking at the board, and which
   card they have open.
