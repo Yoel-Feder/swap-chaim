@@ -97,8 +97,8 @@ test("order is saved within and between lists", async () => {
   assert.deepEqual(await order(), ["ba", "c", ""]);
   await move("a", doing, 0);
   assert.deepEqual(await order(), ["b", "ac", ""]);
-  await move("c", todo, 0);
-  assert.deepEqual(await order(), ["cb", "a", ""]);
+  await move("c", todo, 1);
+  assert.deepEqual(await order(), ["bc", "a", ""]);
 });
 
 test("a rejected change leaves the board as it was", async () => {

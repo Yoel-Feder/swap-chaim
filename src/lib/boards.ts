@@ -395,7 +395,7 @@ async function applyToDatabase(
       });
       const ordered = insertAt(others, card, index(change.index));
       for (const [position, item] of ordered.entries()) {
-        if (item.position === position) continue;
+        if (item.position === position && item.listId === list.id) continue;
         await tx.card.update({
           where: { id: item.id },
           data: { position, listId: list.id },
